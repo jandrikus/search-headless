@@ -16,6 +16,22 @@ search-headless fetch url-a url-b url-c                  # Fetch several pages i
 
 Default output is JSON on stdout. Diagnostics and human-readable progress go to stderr. Markdown output is available with `--format markdown`.
 
+## Shared service
+
+Set `SEARCH_HEADLESS_API_TOKEN` to a random secret of at least 32 visible ASCII characters and run `search-headless serve`.
+The server listens on `127.0.0.1:8081` and uses SearXNG by default. Configure SearXNG on the server as described below, or select Brave with `serve --engine brave`.
+For remote clients, put the listener behind a private HTTPS reverse proxy. The listener itself uses plain HTTP.
+
+Send `POST` requests with `Content-Type: application/json` and `Authorization: Bearer <token>`.
+
+| Path | Example request |
+| --- | --- |
+| `/v1/search` | `{"query":"Rust releases","limit":5,"paginate":false}` |
+| `/v1/fetch` | `{"url":"https://example.org","maxChars":10000}` |
+
+Responses use the same JSON as the CLI. Check `status` even for HTTP 200: a completed tool call can report an upstream failure.
+The server accepts four concurrent requests; it returns HTTP 429 when all four slots are busy.
+
 ## Search engines
 
 | Engine | How it searches | Authentication |

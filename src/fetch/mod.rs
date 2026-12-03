@@ -188,7 +188,7 @@ fn store(url: &str, options: &FetchContentOptions, result: FetchedContent) -> Fe
 /// own process.
 pub async fn fetch_many_content(urls: &[String], options: &FetchContentOptions) -> Vec<FetchedContent> {
     let concurrency = options.concurrency.max(1);
-    futures::stream::iter(urls.iter().map(|url| fetch_content(url, options)))
+    futures::stream::iter(urls.iter().cloned().map(|url| async move { fetch_content(&url, options).await }))
         .buffered(concurrency)
         .collect()
         .await

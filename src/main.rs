@@ -1,3 +1,5 @@
+mod server;
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use search_headless::cache::CacheOptions;
@@ -30,6 +32,8 @@ enum Command {
     Search(SearchArgs),
     /// Extract readable content from one or more URLs.
     Fetch(FetchArgs),
+    /// Serve the authenticated search and fetch JSON API.
+    Serve(server::ServeArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -136,6 +140,10 @@ fn allow_private_urls() -> bool {
 #[tokio::main]
 async fn main() {
     let code = match Cli::parse().command {
+        Command::Serve(args) => match server::run(args).await {
+            Ok(()) => 0,
+            Err(err) => { eprintln!("{err}"); 1 }
+        },
         Command::Search(args) => run_search(args).await,
         Command::Fetch(args) => run_fetch(args).await,
     };
