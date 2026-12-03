@@ -129,14 +129,23 @@ pub async fn search_searxng(query: &str, options: &SearchSearxngOptions) -> Sear
         cached: None,
         errors: vec![],
     };
-    let endpoint = match endpoint(options) {
+    // A configured port selects a fixed loopback destination, never a caller-provided HTTP URL.
+    let local_port = std::env::var("SEARXNG_LOOPBACK_PORT").ok().filter(|_| options.instance_url.is_none());
+    let local = local_port.is_some();
+    let upstream = match local_port {
+        None => endpoint(options),
+        Some(value) => value.parse::<u16>().ok().filter(|port| *port != 0)
+            .map(|port| Url::parse(&format!("http://127.0.0.1:{port}/search")).unwrap())
+            .ok_or_else(|| ToolError::new("SEARXNG_CONFIG_ERROR", "Invalid SEARXNG_LOOPBACK_PORT.", false)),
+    };
+    let endpoint = match upstream {
         Ok(endpoint) => endpoint,
         Err(error) => {
             failure(&mut result, error);
             return result;
         }
     };
-    let credentials = match Credentials::from_env() {
+    let credentials = match if local { Ok(None) } else { Credentials::from_env().map(Some) } {
         Ok(credentials) => credentials,
         Err(error) => {
             failure(&mut result, error);
@@ -146,12 +155,13 @@ pub async fn search_searxng(query: &str, options: &SearchSearxngOptions) -> Sear
     // The cache hashes this key; credentials are never written as file contents.
     // Different instances and users must not share cached searches.
     let key =
-        serde_json::json!([endpoint.as_str(), credentials.user, options.limit, options.paginate, query]).to_string();
+        serde_json::json!([endpoint.as_str(), credentials.as_ref().map(|c| &c.user), options.limit, options.paginate, query]).to_string();
     if let Some(mut cached) = cache_read::<SearchResponse>("searxng", &key, &options.cache) {
         cached.cached = Some(true);
         result = cached;
     } else {
-        let client = match Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+        let builder = Client::builder().redirect(reqwest::redirect::Policy::none());
+        let client = match (if local { builder.no_proxy() } else { builder }).build() {
             Ok(client) => client,
             Err(_) => {
                 failure(
@@ -161,7 +171,7 @@ pub async fn search_searxng(query: &str, options: &SearchSearxngOptions) -> Sear
                 return result;
             }
         };
-        collect(&client, &endpoint, &credentials, options, &mut result).await;
+        collect(&client, &endpoint, credentials.as_ref(), options, &mut result).await;
         if result.status == CommandStatus::Ok {
             cache_write("searxng", &key, &result, &options.cache);
         }
@@ -189,7 +199,7 @@ pub async fn search_searxng(query: &str, options: &SearchSearxngOptions) -> Sear
 async fn collect(
     client: &Client,
     endpoint: &Url,
-    credentials: &Credentials,
+    credentials: Option<&Credentials>,
     options: &SearchSearxngOptions,
     result: &mut SearchResponse,
 ) {
@@ -275,7 +285,7 @@ async fn collect(
 async fn request_page(
     client: &Client,
     endpoint: &Url,
-    credentials: &Credentials,
+    credentials: Option<&Credentials>,
     query: &str,
     page: usize,
     deadline: &Deadline,
@@ -288,9 +298,12 @@ async fn request_page(
         .append_pair("q", query)
         .append_pair("format", "json")
         .append_pair("pageno", &page.to_string());
-    let mut response = client
-        .get(url)
-        .basic_auth(&credentials.user, Some(&credentials.pass))
+    let req = client.get(url);
+    let req = match credentials {
+        Some(c) => req.basic_auth(&c.user, Some(&c.pass)),
+        None => req,
+    };
+    let mut response = req
         .header(reqwest::header::ACCEPT, "application/json")
         .timeout(Duration::from_millis(deadline.remaining_ms().max(1)))
         .send()

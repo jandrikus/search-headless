@@ -20,6 +20,7 @@ Default output is JSON on stdout. Diagnostics and human-readable progress go to 
 
 Set `SEARCH_HEADLESS_API_TOKEN` to a random secret of at least 32 visible ASCII characters and run `search-headless serve`.
 The server listens on `127.0.0.1:8081` and uses SearXNG by default. Configure SearXNG on the server as described below, or select Brave with `serve --engine brave`.
+When SearXNG runs on the same host, set `SEARXNG_LOOPBACK_PORT` to its local listener port instead of setting `SEARXNG_URL` and Basic credentials. The backend then connects directly to `127.0.0.1` without authentication or an HTTP proxy. This does not allow private URLs in fetch requests.
 For remote clients, put the listener behind a private HTTPS reverse proxy. The listener itself uses plain HTTP.
 
 Send `POST` requests with `Content-Type: application/json` and `Authorization: Bearer <token>`.
