@@ -70,11 +70,7 @@ pub async fn extract_via_obscura(input: &str, options: &ObscuraExtractOptions) -
         return FetchedContent::failure(
             input,
             if timed_out { CommandStatus::Timeout } else { CommandStatus::Error },
-            ToolError::new(
-                if timed_out { "FETCH_TIMEOUT" } else { "BROWSER_NAVIGATION_FAILED" },
-                message,
-                true,
-            ),
+            ToolError::new(if timed_out { "FETCH_TIMEOUT" } else { "BROWSER_NAVIGATION_FAILED" }, message, true),
         );
     }
 

@@ -17,13 +17,20 @@ EOF
 cat > "$work/fake-bin/curl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-url="$2"
-output="$4"
+url="" output="" auth=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o) output="$2"; shift 2 ;;
+    -H) auth="$2"; shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+if [[ -n "${MOCK_EXPECT_AUTH:-}" && "$auth" != "$MOCK_EXPECT_AUTH" ]]; then exit 22; fi
 case "$url" in
   */SHA256SUMS)
     case "$(uname -s)-$(uname -m)" in
-      Linux-x86_64|Linux-amd64) target=x86_64-unknown-linux-gnu ;;
-      Darwin-arm64|Darwin-aarch64) target=aarch64-apple-darwin ;;
+      Linux-x86_64|Linux-amd64) target=x86_64-unknown-linux-musl ;;
       *) exit 1 ;;
     esac
     digest="$MOCK_DIGEST"
@@ -50,4 +57,8 @@ chmod 755 "$work/fake-bin/search-headless"
 bash "$root/install.sh" --binary > "$work/good.log" 2>&1
 grep -q 'A different search-headless takes precedence on PATH' "$work/good.log"
 test "$("$HOME/.local/bin/search-headless")" = 'test search-headless'
-printf 'Prebuilt installer accepts a verified archive and rejects a bad checksum.\n'
+rm "$HOME/.local/bin/search-headless"
+MOCK_EXPECT_AUTH='Authorization: token test-token' SEARCH_HEADLESS_RELEASES_TOKEN=test-token \
+  bash "$root/install.sh" --binary > "$work/token.log" 2>&1
+test "$("$HOME/.local/bin/search-headless")" = 'test search-headless'
+printf 'Prebuilt installer accepts a verified archive, sends the token, and rejects a bad checksum.\n'

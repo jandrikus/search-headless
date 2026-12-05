@@ -392,11 +392,7 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let mut options = options(no_browser());
-        options.cache = CacheOptions {
-            enabled: Some(true),
-            ttl_ms: Some(60_000),
-            dir: Some(dir.path().to_path_buf()),
-        };
+        options.cache = CacheOptions { enabled: Some(true), ttl_ms: Some(60_000), dir: Some(dir.path().to_path_buf()) };
 
         let first = fetch_content(&page(&server), &options).await;
         let second = fetch_content(&page(&server), &options).await;

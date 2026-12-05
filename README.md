@@ -126,17 +126,31 @@ search-headless fetch "url" --format markdown
 
 ### Prebuilt release
 
-Apple Silicon macOS and x86-64 Linux users can install release `v0.1.0` without Rust:
+Releases are published on `git.qmerlin.com`, which is reachable on the LAN and tailnet only and requires a read token.
+Each release has a static x86-64 Linux binary (musl, no glibc requirement), `install.sh` and `SHA256SUMS`.
+There is no prebuilt macOS binary; build from source there.
+
+With [mise](https://mise.jdx.dev), set `MISE_FORGEJO_ENTERPRISE_TOKEN` to a token with `read:repository` scope, then:
 
 ```bash
-curl -fLO https://github.com/jandrikus/search-headless/releases/download/v0.1.0/install.sh
+mise use -g 'forgejo:alex/search-headless[api_url=https://git.qmerlin.com/api/v1]'
+```
+
+mise installs only the CLI. Install Obscura separately, for example with `bash install.sh` from a checkout, which pins and verifies it.
+
+With the installer, which also installs Obscura:
+
+```bash
+export SEARCH_HEADLESS_RELEASES_TOKEN=...  # read token for git.qmerlin.com
+curl -fLO -H "Authorization: token $SEARCH_HEADLESS_RELEASES_TOKEN" \
+  https://git.qmerlin.com/alex/search-headless/releases/download/v0.2.0/install.sh
 less install.sh  # review the installer before running it
 bash install.sh --binary
 ```
 
-The Linux binary is built on Ubuntu 24.04 and requires a compatible glibc.
 The installer verifies the CLI archive against the checksum published alongside it, and verifies Obscura against the digest pinned in the installer.
 A checksum from the same release detects corruption but does not independently authenticate that release.
+Set `SEARCH_HEADLESS_RELEASES_URL` to download from another release host.
 
 ### Build from source
 
@@ -145,7 +159,7 @@ Clone and install:
 
 ```bash
 mkdir -p ~/dev
-git clone https://github.com/jandrikus/search-headless.git ~/dev/search-headless
+git clone git@git.qmerlin.com:alex/search-headless.git ~/dev/search-headless
 cd ~/dev/search-headless
 bash install.sh
 ```
@@ -172,7 +186,6 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 To make this persistent in macOS's default zsh shell, add that line to `~/.zshrc` and start a new shell.
-If another `search-headless` is already on PATH, the v0.1.0 installer may report that older executable during verification.
 Use `command -v search-headless` to check which one your shell will run.
 
 ### Shipping it elsewhere
@@ -345,6 +358,8 @@ Test-only local server access uses `SEARCH_HEADLESS_ALLOW_PRIVATE_URLS_FOR_TESTS
 | Variable | Effect |
 |----------|--------|
 | `OBSCURA_BIN` | Path to the obscura executable. Default: `obscura` on PATH. |
+| `SEARCH_HEADLESS_RELEASES_TOKEN` | `install.sh --binary` only. Forgejo read token sent with the release downloads. |
+| `SEARCH_HEADLESS_RELEASES_URL` | `install.sh --binary` only. Release download base. Default: `https://git.qmerlin.com/alex/search-headless/releases/download`. |
 | `OBSCURA_VERSION` | `install.sh` only. Obscura release tag. Default: `v0.2.6`. |
 | `OBSCURA_SHA256` | `install.sh` only. Expected SHA256 of the stealth archive. Required for a different version. |
 | `SEARXNG_URL` | HTTPS base URL of the SearXNG instance, unless overridden by `--searxng-url`. |

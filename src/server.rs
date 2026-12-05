@@ -28,18 +28,10 @@ struct Service {
 }
 
 async fn guard(State(s): State<Service>, req: Request, next: Next) -> Result<Response, StatusCode> {
-    if req
-        .headers()
-        .get(header::AUTHORIZATION)
-        .map(|v| v.as_bytes())
-        != Some(s.auth.as_bytes())
-    {
+    if req.headers().get(header::AUTHORIZATION).map(|v| v.as_bytes()) != Some(s.auth.as_bytes()) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let _permit = s
-        .slots
-        .try_acquire()
-        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let _permit = s.slots.try_acquire().map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
     tokio::time::timeout(std::time::Duration::from_secs(120), next.run(req))
         .await
         .map_err(|_| StatusCode::GATEWAY_TIMEOUT)
@@ -66,22 +58,14 @@ async fn search(
         SearchBackend::Searxng => {
             search_searxng(
                 &q.query,
-                &SearchSearxngOptions {
-                    limit,
-                    paginate: q.paginate,
-                    ..SearchSearxngOptions::new(deadline)
-                },
+                &SearchSearxngOptions { limit, paginate: q.paginate, ..SearchSearxngOptions::new(deadline) },
             )
             .await
         }
         SearchBackend::Brave => {
             search_brave(
                 &q.query,
-                &SearchBraveOptions {
-                    limit,
-                    paginate: q.paginate,
-                    ..SearchBraveOptions::new(deadline)
-                },
+                &SearchBraveOptions { limit, paginate: q.paginate, ..SearchBraveOptions::new(deadline) },
             )
             .await
         }
@@ -94,9 +78,7 @@ struct Page {
     url: String,
     max_chars: Option<usize>,
 }
-async fn fetch(
-    Json(p): Json<Page>,
-) -> Result<Json<search_headless::types::FetchedContent>, StatusCode> {
+async fn fetch(Json(p): Json<Page>) -> Result<Json<search_headless::types::FetchedContent>, StatusCode> {
     let max_chars = p.max_chars.unwrap_or(config::MAX_CHARS);
     if !(1000..=200000).contains(&max_chars) {
         return Err(StatusCode::BAD_REQUEST);
@@ -120,11 +102,7 @@ pub(super) async fn run(args: ServeArgs) -> anyhow::Result<()> {
         token.len() >= 32 && token.bytes().all(|b| b.is_ascii_graphic()),
         "SEARCH_HEADLESS_API_TOKEN must contain at least 32 visible ASCII characters"
     );
-    let s = Service {
-        auth: format!("Bearer {token}"),
-        slots: Arc::new(Semaphore::new(4)),
-        engine: args.engine,
-    };
+    let s = Service { auth: format!("Bearer {token}"), slots: Arc::new(Semaphore::new(4)), engine: args.engine };
     let app = Router::new()
         .route("/v1/search", post(search))
         .route("/v1/fetch", post(fetch))

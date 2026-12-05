@@ -3,7 +3,8 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="${HOME}/.local/bin"
-CLI_VERSION="v0.1.0"
+CLI_VERSION="v0.2.0"
+RELEASES_URL="${SEARCH_HEADLESS_RELEASES_URL:-https://git.qmerlin.com/alex/search-headless/releases/download}"
 INSTALL_BINARY=false
 if [[ "${1:-}" == "--binary" && $# -eq 1 ]]; then
   INSTALL_BINARY=true
@@ -119,18 +120,22 @@ mkdir -p "$BIN_DIR"
 if "$INSTALL_BINARY"; then
   command -v curl >/dev/null 2>&1 || fail "curl is required for the prebuilt installer."
   case "$(uname -s)-$(uname -m)" in
-    Linux-x86_64|Linux-amd64) CLI_TARGET="x86_64-unknown-linux-gnu" ;;
-    Darwin-arm64|Darwin-aarch64) CLI_TARGET="aarch64-apple-darwin" ;;
+    Linux-x86_64|Linux-amd64) CLI_TARGET="x86_64-unknown-linux-musl" ;;
     *) fail "No prebuilt search-headless release for this OS and architecture. Run bash install.sh to build from source." ;;
   esac
   CLI_TARBALL="search-headless-${CLI_TARGET}.tar.gz"
-  CLI_URL="https://github.com/jandrikus/search-headless/releases/download/${CLI_VERSION}"
+  CLI_URL="${RELEASES_URL}/${CLI_VERSION}"
+  # The Forgejo instance requires sign-in, so downloads need a read token.
+  CURL_AUTH=()
+  if [[ -n "${SEARCH_HEADLESS_RELEASES_TOKEN:-}" ]]; then
+    CURL_AUTH=(-H "Authorization: token ${SEARCH_HEADLESS_RELEASES_TOKEN}")
+  fi
   CLI_TMP="$(mktemp -d)"
   # The Obscura temporary directory may already exist.
   trap 'rm -rf "${OBS_TMP:-}" "$CLI_TMP"' EXIT
   info "Downloading search-headless ${CLI_VERSION}..."
-  curl -fsSL "${CLI_URL}/SHA256SUMS" -o "${CLI_TMP}/SHA256SUMS"
-  curl -fsSL "${CLI_URL}/${CLI_TARBALL}" -o "${CLI_TMP}/${CLI_TARBALL}"
+  curl -fsSL "${CURL_AUTH[@]}" -o "${CLI_TMP}/SHA256SUMS" "${CLI_URL}/SHA256SUMS"
+  curl -fsSL "${CURL_AUTH[@]}" -o "${CLI_TMP}/${CLI_TARBALL}" "${CLI_URL}/${CLI_TARBALL}"
   CLI_EXPECTED="$(awk -v file="$CLI_TARBALL" '$2 == file { print $1 }' "${CLI_TMP}/SHA256SUMS")"
   [[ "$CLI_EXPECTED" =~ ^[0-9a-f]{64}$ ]] || fail "Release checksum is missing or invalid."
   if command -v sha256sum >/dev/null 2>&1; then
