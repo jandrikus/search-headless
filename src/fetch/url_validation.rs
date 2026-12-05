@@ -38,11 +38,7 @@ pub async fn assert_public_dns(url: &Url, options: UrlValidationOptions) -> Opti
     let addresses = tokio::net::lookup_host((host, port)).await.ok()?;
     for address in addresses {
         if is_private_ip(address.ip()) {
-            return Some(ToolError::new(
-                "PRIVATE_URL_BLOCKED",
-                "URL resolves to a private network address.",
-                false,
-            ));
+            return Some(ToolError::new("PRIVATE_URL_BLOCKED", "URL resolves to a private network address.", false));
         }
     }
     None

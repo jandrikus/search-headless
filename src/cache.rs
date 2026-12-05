@@ -182,11 +182,7 @@ mod tests {
 
     fn sandbox() -> (tempfile::TempDir, CacheOptions) {
         let dir = tempfile::tempdir().expect("tempdir");
-        let options = CacheOptions {
-            enabled: None,
-            ttl_ms: Some(60_000),
-            dir: Some(dir.path().to_path_buf()),
-        };
+        let options = CacheOptions { enabled: None, ttl_ms: Some(60_000), dir: Some(dir.path().to_path_buf()) };
         (dir, options)
     }
 

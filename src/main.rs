@@ -142,7 +142,10 @@ async fn main() {
     let code = match Cli::parse().command {
         Command::Serve(args) => match server::run(args).await {
             Ok(()) => 0,
-            Err(err) => { eprintln!("{err}"); 1 }
+            Err(err) => {
+                eprintln!("{err}");
+                1
+            }
         },
         Command::Search(args) => run_search(args).await,
         Command::Fetch(args) => run_fetch(args).await,

@@ -134,7 +134,10 @@ pub async fn search_searxng(query: &str, options: &SearchSearxngOptions) -> Sear
     let local = local_port.is_some();
     let upstream = match local_port {
         None => endpoint(options),
-        Some(value) => value.parse::<u16>().ok().filter(|port| *port != 0)
+        Some(value) => value
+            .parse::<u16>()
+            .ok()
+            .filter(|port| *port != 0)
             .map(|port| Url::parse(&format!("http://127.0.0.1:{port}/search")).unwrap())
             .ok_or_else(|| ToolError::new("SEARXNG_CONFIG_ERROR", "Invalid SEARXNG_LOOPBACK_PORT.", false)),
     };
@@ -154,8 +157,14 @@ pub async fn search_searxng(query: &str, options: &SearchSearxngOptions) -> Sear
     };
     // The cache hashes this key; credentials are never written as file contents.
     // Different instances and users must not share cached searches.
-    let key =
-        serde_json::json!([endpoint.as_str(), credentials.as_ref().map(|c| &c.user), options.limit, options.paginate, query]).to_string();
+    let key = serde_json::json!([
+        endpoint.as_str(),
+        credentials.as_ref().map(|c| &c.user),
+        options.limit,
+        options.paginate,
+        query
+    ])
+    .to_string();
     if let Some(mut cached) = cache_read::<SearchResponse>("searxng", &key, &options.cache) {
         cached.cached = Some(true);
         result = cached;

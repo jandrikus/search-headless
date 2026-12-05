@@ -48,7 +48,8 @@ pub struct HttpExtractDiagnostics {
 /// ordinary browser sends is not evasion - it asks for the same page a person
 /// would get, and it is the difference between the cheap tier working and every
 /// fetch paying for a browser launch.
-const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+const USER_AGENT: &str =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const ACCEPT: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 const ACCEPT_LANGUAGE: &str = "en-US,en;q=0.9";
 
@@ -62,10 +63,7 @@ fn client(url: &Url, addresses: &[SocketAddr]) -> Result<Client, String> {
     headers.insert(reqwest::header::ACCEPT_LANGUAGE, HeaderValue::from_static(ACCEPT_LANGUAGE));
     headers.insert(reqwest::header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
 
-    let mut builder = Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .default_headers(headers);
+    let mut builder = Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).default_headers(headers);
     if let Some(url::Host::Domain(host)) = url.host() {
         builder = builder.resolve_to_addrs(host, addresses);
     }
@@ -264,7 +262,9 @@ async fn fetch_with_redirects(url: Url, options: &HttpExtractOptions) -> Result<
             Ok(Err(_)) => return Err("FETCH_FAILED".to_string()),
             Err(_) => return Err("FETCH_TIMEOUT".to_string()),
         };
-        let allow_private = if hop == 0 { options.allow_private_urls } else {
+        let allow_private = if hop == 0 {
+            options.allow_private_urls
+        } else {
             options.allow_private_urls && options.allow_private_redirects
         };
         if addresses.is_empty() {
@@ -298,9 +298,8 @@ async fn fetch_with_redirects(url: Url, options: &HttpExtractOptions) -> Result<
 
         // A redirect is only allowed to reach a private address when private
         // redirects were asked for explicitly, not merely private URLs.
-        let hop_options = UrlValidationOptions {
-            allow_private_urls: options.allow_private_redirects && options.allow_private_urls,
-        };
+        let hop_options =
+            UrlValidationOptions { allow_private_urls: options.allow_private_redirects && options.allow_private_urls };
         current = validate_public_http_url(next.as_str(), hop_options).map_err(|e| e.code)?;
     }
 
@@ -443,12 +442,7 @@ mod tests {
         let seen = Arc::new(std::sync::Mutex::new(String::new()));
         let recorder = seen.clone();
         let server = testing::serve(move |request| {
-            let agent = request
-                .headers()
-                .get("user-agent")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("")
-                .to_string();
+            let agent = request.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
             *recorder.lock().unwrap() = agent;
             testing::html("<html><body><p>ok</p></body></html>")
         })
