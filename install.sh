@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="${HOME}/.local/bin"
-CLI_VERSION="v0.2.0"
+CLI_VERSION="v0.2.1"
 RELEASES_URL="${SEARCH_HEADLESS_RELEASES_URL:-https://git.qmerlin.com/alex/search-headless/releases/download}"
 INSTALL_BINARY=false
 if [[ "${1:-}" == "--binary" && $# -eq 1 ]]; then
@@ -121,6 +121,7 @@ if "$INSTALL_BINARY"; then
   command -v curl >/dev/null 2>&1 || fail "curl is required for the prebuilt installer."
   case "$(uname -s)-$(uname -m)" in
     Linux-x86_64|Linux-amd64) CLI_TARGET="x86_64-unknown-linux-musl" ;;
+    Darwin-arm64|Darwin-aarch64) CLI_TARGET="aarch64-apple-darwin" ;;
     *) fail "No prebuilt search-headless release for this OS and architecture. Run bash install.sh to build from source." ;;
   esac
   CLI_TARBALL="search-headless-${CLI_TARGET}.tar.gz"

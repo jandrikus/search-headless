@@ -23,12 +23,19 @@ jobs:
       - run: cargo test --locked
       - run: bash tests/install.sh
 
-  release:
+  # Release on a v* tag: a draft first, then one job per platform attaches its
+  # archive, and publish adds SHA256SUMS and makes the release visible last, so
+  # clients never see a partial release. If a build fails, delete the draft in
+  # the web UI before rerunning.
+  draft:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: docker
     container:
       image: docker.io/library/rust:1.100-trixie
+    outputs:
+      id: ${{ steps.create.outputs.id }}
+      install_sha: ${{ steps.create.outputs.install_sha }}
     steps:
       - name: checkout
         run: |
@@ -36,26 +43,18 @@ jobs:
           git -c http.extraHeader="Authorization: token ${{ github.token }}" \
             fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
-      - name: build static binary
-        run: |
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends musl-tools jq >/dev/null
-          rustup target add x86_64-unknown-linux-musl
-          cargo build --locked --release --target x86_64-unknown-linux-musl
       - name: check version
         env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends jq >/dev/null
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "search-headless") | .version')
           test "$TAG" = "v$version"
           grep -Fx "CLI_VERSION=\"$TAG\"" install.sh
-          test "$(target/x86_64-unknown-linux-musl/release/search-headless --version)" = "search-headless $version"
-      - name: package
-        run: |
-          mkdir dist
-          tar -C target/x86_64-unknown-linux-musl/release -czf dist/search-headless-x86_64-unknown-linux-musl.tar.gz search-headless
-          cp install.sh dist/install.sh
-          (cd dist && sha256sum search-headless-*.tar.gz install.sh > SHA256SUMS && cat SHA256SUMS)
-      - name: publish release
+      - name: create draft release
+        id: create
         env:
           TOKEN: ${{ github.token }}
           API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
@@ -69,8 +68,107 @@ jobs:
           fi
           id=$(jq -n --arg tag "$TAG" '{tag_name: $tag, name: $tag, draft: true}' \
             | curl -fsS -X POST -H "$auth" -H 'Content-Type: application/json' -d @- "$API/releases" | jq -r .id)
-          for f in dist/*; do
-            curl -fsS -o /dev/null -X POST -H "$auth" -F "attachment=@$f" "$API/releases/$id/assets?name=$(basename "$f")"
-          done
-          # Publish only once every file is attached, so clients never see a partial release.
-          curl -fsS -o /dev/null -X PATCH -H "$auth" -H 'Content-Type: application/json' -d '{"draft": false}' "$API/releases/$id"
+          curl -fsS -o /dev/null -X POST -H "$auth" -F "attachment=@install.sh" "$API/releases/$id/assets?name=install.sh"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "install_sha=$(sha256sum install.sh | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: draft
+    runs-on: docker
+    container:
+      image: docker.io/library/rust:1.100-trixie
+    outputs:
+      sha: ${{ steps.attach.outputs.sha }}
+    steps:
+      - name: checkout
+        run: |
+          git init -q .
+          git -c http.extraHeader="Authorization: token ${{ github.token }}" \
+            fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: build static binary
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends musl-tools >/dev/null
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --locked --release --target x86_64-unknown-linux-musl
+          test "$(target/x86_64-unknown-linux-musl/release/search-headless --version)" = "search-headless ${TAG#v}"
+      - name: attach
+        id: attach
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          ID: ${{ needs.draft.outputs.id }}
+        run: |
+          f=search-headless-x86_64-unknown-linux-musl.tar.gz
+          tar -C target/x86_64-unknown-linux-musl/release -czf "$f" search-headless
+          curl -fsS -o /dev/null -X POST -H "Authorization: token $TOKEN" -F "attachment=@$f" "$API/releases/$ID/assets?name=$f"
+          echo "sha=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  # Runs on minipc01 itself (runner minipc01-vault, host mode, scoped to this
+  # repository) and builds over `ssh vault` on the Erlacher Mac mini. See
+  # home-infrastructure hosts/macmini. The Mac keeps nothing after the job.
+  macos:
+    needs: draft
+    runs-on: macos-arm64
+    outputs:
+      sha: ${{ steps.attach.outputs.sha }}
+    steps:
+      - name: checkout
+        run: |
+          git init -q .
+          git -c http.extraHeader="Authorization: token ${{ github.token }}" \
+            fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: build on vault
+        env:
+          RUN: ${{ github.run_id }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          dir="build/search-headless-$RUN"
+          ssh -o BatchMode=yes vault 'test "$(df -g / | awk "NR==2 {print \$4}")" -ge 20' \
+            || { echo 'vault has less than 20 GiB free; not building there' >&2; exit 1; }
+          trap 'ssh -o BatchMode=yes vault "rm -rf ~/$dir"' EXIT
+          ssh -o BatchMode=yes vault 'mkdir -p ~/build'
+          rsync -az --delete --exclude .git --exclude target/ ./ "vault:$dir/"
+          ssh -o BatchMode=yes vault "cd ~/$dir && PATH=\$HOME/.cargo/bin:\$PATH cargo build --locked --release -j 4"
+          rsync -a "vault:$dir/target/release/search-headless" ./search-headless
+          file search-headless | grep -q 'Mach-O 64-bit executable arm64'
+          test "$(ssh -o BatchMode=yes vault "~/$dir/target/release/search-headless --version")" = "search-headless ${TAG#v}"
+      - name: attach
+        id: attach
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          ID: ${{ needs.draft.outputs.id }}
+        run: |
+          f=search-headless-aarch64-apple-darwin.tar.gz
+          tar -czf "$f" search-headless
+          curl -fsS -o /dev/null -X POST -H "Authorization: token $TOKEN" -F "attachment=@$f" "$API/releases/$ID/assets?name=$f"
+          echo "sha=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [draft, linux, macos]
+    runs-on: docker
+    steps:
+      - name: attach SHA256SUMS and publish
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          ID: ${{ needs.draft.outputs.id }}
+        run: |
+          set -eu
+          printf '%s  %s\n' \
+            '${{ needs.linux.outputs.sha }}' search-headless-x86_64-unknown-linux-musl.tar.gz \
+            '${{ needs.macos.outputs.sha }}' search-headless-aarch64-apple-darwin.tar.gz \
+            '${{ needs.draft.outputs.install_sha }}' install.sh > SHA256SUMS
+          cat SHA256SUMS
+          grep -Eqvx '[0-9a-f]{64}  [^ ]+' SHA256SUMS && { echo 'missing checksum' >&2; exit 1; }
+          auth="Authorization: token $TOKEN"
+          curl -fsS -o /dev/null -X POST -H "$auth" -F "attachment=@SHA256SUMS" "$API/releases/$ID/assets?name=SHA256SUMS"
+          curl -fsS -o /dev/null -X PATCH -H "$auth" -H 'Content-Type: application/json' -d '{"draft": false}' "$API/releases/$ID"
