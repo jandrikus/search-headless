@@ -136,7 +136,8 @@ jobs:
           rsync -az --delete --exclude .git --exclude target/ ./ "vault:$dir/"
           ssh -o BatchMode=yes vault "cd ~/$dir && PATH=\$HOME/.cargo/bin:\$PATH cargo build --locked --release -j 4"
           rsync -a "vault:$dir/target/release/search-headless" ./search-headless
-          file search-headless | grep -q 'Mach-O 64-bit executable arm64'
+          # Mach-O magic cffaedfe and CPU type 0100000c (arm64), independent of file(1)'s wording.
+          test "$(od -An -tx1 -N8 search-headless | tr -d ' \n')" = cffaedfe0c000001
           test "$(ssh -o BatchMode=yes vault "~/$dir/target/release/search-headless --version")" = "search-headless ${TAG#v}"
       - name: attach
         id: attach

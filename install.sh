@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="${HOME}/.local/bin"
-CLI_VERSION="v0.2.1"
+CLI_VERSION="v0.2.2"
 RELEASES_URL="${SEARCH_HEADLESS_RELEASES_URL:-https://git.qmerlin.com/alex/search-headless/releases/download}"
 INSTALL_BINARY=false
 if [[ "${1:-}" == "--binary" && $# -eq 1 ]]; then
