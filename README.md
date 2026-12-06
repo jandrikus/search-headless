@@ -144,7 +144,7 @@ With the installer, which also installs Obscura:
 ```bash
 export SEARCH_HEADLESS_RELEASES_TOKEN=...  # read token for git.qmerlin.com
 curl -fLO -H "Authorization: token $SEARCH_HEADLESS_RELEASES_TOKEN" \
-  https://git.qmerlin.com/alex/search-headless/releases/download/v0.2.1/install.sh
+  https://git.qmerlin.com/alex/search-headless/releases/download/v0.2.2/install.sh
 less install.sh  # review the installer before running it
 bash install.sh --binary
 ```
