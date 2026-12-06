@@ -127,8 +127,9 @@ search-headless fetch "url" --format markdown
 ### Prebuilt release
 
 Releases are published on `git.qmerlin.com`, which is reachable on the LAN and tailnet only and requires a read token.
-Each release has a static x86-64 Linux binary (musl, no glibc requirement), `install.sh` and `SHA256SUMS`.
-There is no prebuilt macOS binary; build from source there.
+Each release has a static x86-64 Linux binary (musl, no glibc requirement), an Apple Silicon macOS binary, `install.sh` and `SHA256SUMS`.
+The macOS binary is ad-hoc signed, not notarized. Downloads with curl or mise run as is; a copy downloaded in a browser is blocked by Gatekeeper until you remove the quarantine flag (`xattr -d com.apple.quarantine search-headless`).
+There is no prebuilt Intel macOS binary; build from source there.
 
 With [mise](https://mise.jdx.dev), set `MISE_FORGEJO_ENTERPRISE_TOKEN` to a token with `read:repository` scope, then:
 
@@ -143,7 +144,7 @@ With the installer, which also installs Obscura:
 ```bash
 export SEARCH_HEADLESS_RELEASES_TOKEN=...  # read token for git.qmerlin.com
 curl -fLO -H "Authorization: token $SEARCH_HEADLESS_RELEASES_TOKEN" \
-  https://git.qmerlin.com/alex/search-headless/releases/download/v0.2.0/install.sh
+  https://git.qmerlin.com/alex/search-headless/releases/download/v0.2.1/install.sh
 less install.sh  # review the installer before running it
 bash install.sh --binary
 ```
