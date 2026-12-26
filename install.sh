@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="${HOME}/.local/bin"
-CLI_VERSION="v0.2.2"
+CLI_VERSION="v0.3.0"
 RELEASES_URL="${SEARCH_HEADLESS_RELEASES_URL:-https://git.qmerlin.com/alex/search-headless/releases/download}"
 INSTALL_BINARY=false
 if [[ "${1:-}" == "--binary" && $# -eq 1 ]]; then
@@ -14,7 +14,7 @@ elif [[ $# -ne 0 ]]; then
 fi
 
 # Release digests below are from the upstream GitHub release API.
-OBSCURA_VERSION="${OBSCURA_VERSION:-v0.2.6}"
+OBSCURA_VERSION="${OBSCURA_VERSION:-v0.2.9}"
 
 info() {
   printf '\033[1;34m[search-headless]\033[0m %s\n' "$*"
@@ -50,16 +50,16 @@ if ! command -v obscura >/dev/null 2>&1; then
     *)             fail "Unsupported architecture for obscura auto-install: $ARCH. Install manually from https://github.com/h4ckf0r0day/obscura" ;;
   esac
 
-  # search-headless uses --stealth, which requires the stealth build in v0.2.6.
+  # search-headless uses --stealth, which requires the stealth build in v0.2.9.
   OBS_TARBALL="obscura-${OBS_ARCH}-${OBS_OS}-stealth.tar.gz"
   OBS_URL="https://github.com/h4ckf0r0day/obscura/releases/download/${OBSCURA_VERSION}/${OBS_TARBALL}"
   OBS_EXPECTED="${OBSCURA_SHA256:-}"
-  if [[ -z "$OBS_EXPECTED" && "$OBSCURA_VERSION" == "v0.2.6" ]]; then
+  if [[ -z "$OBS_EXPECTED" && "$OBSCURA_VERSION" == "v0.2.9" ]]; then
     case "${OBS_ARCH}-${OBS_OS}" in
-      x86_64-linux)   OBS_EXPECTED="ac8057374ec1b5cabb78ea2d08b2ed890d21d156a42b1ac23357fd049edc08c5" ;;
-      aarch64-linux)  OBS_EXPECTED="403b4c8e3bcf777748a870fbb32c9281e997a6c30c5f8377c17305287fc3811f" ;;
-      x86_64-macos)   OBS_EXPECTED="23ececed3162e337f4cce97eb3c69611b253fc32f383753bee40f817a1220953" ;;
-      aarch64-macos)  OBS_EXPECTED="01a29bb9eb3a7eda89c036db187bbdd9a01b76d3d8e4860117c00fc881ac40bf" ;;
+      x86_64-linux)   OBS_EXPECTED="4404ed0ca6f96152a1f57aae2dc3dd41e138da16ac5182d03cdec97a2de28d2f" ;;
+      aarch64-linux)  OBS_EXPECTED="9095f97a6d6c6dfed88a95bc8ee2eb91d2a7d002dbe9f25d64d511a7cc7657ea" ;;
+      x86_64-macos)   OBS_EXPECTED="5631003d84d03a572804bb7e2396d141b1512d09c2571ed83ad8368cf8a9fa34" ;;
+      aarch64-macos)  OBS_EXPECTED="6b45f77a990d68713b5bbc3b36e0e2624cd5b67db8e3f7374b63983e58be0f75" ;;
     esac
   fi
   [[ -n "$OBS_EXPECTED" ]] || fail "Set OBSCURA_SHA256 when selecting a different Obscura version."

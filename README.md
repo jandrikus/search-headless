@@ -27,7 +27,7 @@ Send `POST` requests with `Content-Type: application/json` and `Authorization: B
 
 | Path | Example request |
 | --- | --- |
-| `/v1/search` | `{"query":"Rust releases","limit":5,"paginate":false}` |
+| `/v1/search` | `{"query":"Rust releases","limit":5,"paginate":false,"category":"general"}` |
 | `/v1/fetch` | `{"url":"https://example.org","maxChars":10000}` |
 
 Responses use the same JSON as the CLI. Check `status` even for HTTP 200: a completed tool call can report an upstream failure.
@@ -66,6 +66,11 @@ search-headless search "rust async" --engine searxng --limit 10
 search-headless search "rust async" --engine searxng --limit 20 --paginate
 ```
 
+`--category code` and `--category research`, or `category` in an API request, search the instance's SearXNG categories of those names.
+Neither exists by default: list the engines for them under `engines` in its `settings.yml`, and both names under `categories_as_tabs`.
+The default, `general`, leaves the choice to the instance.
+A result can carry `published`, and for a paper `paper` with its `authors`, `journal`, `doi` and `pdfUrl`.
+
 If an upstream SearXNG engine fails, usable results are returned with `partial` status and a `SEARXNG_ENGINE_ERROR` warning.
 The SearXNG credentials are not sent to result URLs when using `--fetch`.
 A SearXNG failure does not trigger a Brave search.
@@ -89,7 +94,7 @@ and — more importantly — does not spend a slot against the rate limit.
 | Namespace | Default TTL | Key |
 |-----------|-------------|-----|
 | `search` | 15 minutes | Brave query, limit and pagination option |
-| `searxng` | 15 minutes | SearXNG endpoint, username, query, limit and pagination option |
+| `searxng` | 15 minutes | SearXNG endpoint, username, query, category, limit and pagination option |
 | `fetch` | 6 hours | URL + `--max-chars` |
 
 Only `ok` results are stored: a `blocked` SERP or a failed fetch is never cached. Entries live under
@@ -144,7 +149,7 @@ With the installer, which also installs Obscura:
 ```bash
 export SEARCH_HEADLESS_RELEASES_TOKEN=...  # read token for git.qmerlin.com
 curl -fLO -H "Authorization: token $SEARCH_HEADLESS_RELEASES_TOKEN" \
-  https://git.qmerlin.com/alex/search-headless/releases/download/v0.2.2/install.sh
+  https://git.qmerlin.com/alex/search-headless/releases/download/v0.3.0/install.sh
 less install.sh  # review the installer before running it
 bash install.sh --binary
 ```
@@ -167,7 +172,7 @@ bash install.sh
 
 The source installer installs Obscura if needed, runs `cargo build --locked --release`, and copies the CLI to `~/.local/bin`.
 
-The installer pins Obscura `v0.2.6` and verifies the archive against the digest recorded in the script before unpacking it.
+The installer pins Obscura `v0.2.9` and verifies the archive against the digest recorded in the script before unpacking it.
 It selects the stealth build because the browser calls use `--stealth`.
 For another version, set both `OBSCURA_VERSION` and `OBSCURA_SHA256`.
 If Obscura is already on PATH, the installer checks its version and does not replace it.
@@ -361,7 +366,7 @@ Test-only local server access uses `SEARCH_HEADLESS_ALLOW_PRIVATE_URLS_FOR_TESTS
 | `OBSCURA_BIN` | Path to the obscura executable. Default: `obscura` on PATH. |
 | `SEARCH_HEADLESS_RELEASES_TOKEN` | `install.sh --binary` only. Forgejo read token sent with the release downloads. |
 | `SEARCH_HEADLESS_RELEASES_URL` | `install.sh --binary` only. Release download base. Default: `https://git.qmerlin.com/alex/search-headless/releases/download`. |
-| `OBSCURA_VERSION` | `install.sh` only. Obscura release tag. Default: `v0.2.6`. |
+| `OBSCURA_VERSION` | `install.sh` only. Obscura release tag. Default: `v0.2.9`. |
 | `OBSCURA_SHA256` | `install.sh` only. Expected SHA256 of the stealth archive. Required for a different version. |
 | `SEARXNG_URL` | HTTPS base URL of the SearXNG instance, unless overridden by `--searxng-url`. |
 | `SEARXNG_USER` | HTTP Basic username for SearXNG. |

@@ -5,15 +5,19 @@ use std::time::Duration;
 use dom_query::Document;
 use reqwest::Client;
 use serde::Deserialize;
+use serde_json::Value;
 use url::Url;
 
 use crate::cache::{CacheOptions, cache_read, cache_write};
 use crate::config;
 use crate::fetch::{FetchContentOptions, fetch_many_content};
-use crate::types::{CommandStatus, Deadline, SearchEngine, SearchResponse, SearchResult, ToolError};
+use crate::types::{
+    CommandStatus, Deadline, Paper, SearchCategory, SearchEngine, SearchResponse, SearchResult, ToolError,
+};
 
 pub struct SearchSearxngOptions {
     pub instance_url: Option<String>,
+    pub category: SearchCategory,
     pub limit: usize,
     pub paginate: bool,
     pub fetch: bool,
@@ -28,6 +32,7 @@ impl SearchSearxngOptions {
     pub fn new(deadline: Deadline) -> Self {
         Self {
             instance_url: None,
+            category: SearchCategory::General,
             limit: config::SEARCH_LIMIT,
             paginate: false,
             fetch: false,
@@ -53,6 +58,42 @@ struct Entry {
     title: String,
     #[serde(default)]
     content: Option<String>,
+    // Engines differ in what they put here, and one odd value must not lose the page.
+    #[serde(default, rename = "publishedDate")]
+    published_date: Value,
+    #[serde(default)]
+    authors: Value,
+    #[serde(default)]
+    journal: Value,
+    #[serde(default)]
+    doi: Value,
+    #[serde(default)]
+    pdf_url: Value,
+}
+
+impl Entry {
+    fn published(&self) -> Option<String> {
+        let day = self.published_date.as_str()?.get(..10)?;
+        day.bytes()
+            .enumerate()
+            .all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
+            .then(|| day.to_string())
+    }
+
+    fn paper(&self) -> Option<Paper> {
+        let text = |value: &Value| value.as_str().map(plain_text).filter(|text| !text.is_empty());
+        let paper = Paper {
+            authors: self.authors.as_array().into_iter().flatten().filter_map(text).collect(),
+            journal: text(&self.journal),
+            doi: text(&self.doi),
+            pdf_url: text(&self.pdf_url).filter(|url| {
+                Url::parse(url).is_ok_and(|url| {
+                    matches!(url.scheme(), "http" | "https") && url.username().is_empty() && url.password().is_none()
+                })
+            }),
+        };
+        (paper != Paper::default()).then_some(paper)
+    }
 }
 
 // Deliberately not Debug: neither credential belongs in diagnostics.
@@ -162,6 +203,7 @@ pub async fn search_searxng(query: &str, options: &SearchSearxngOptions) -> Sear
         credentials.as_ref().map(|c| &c.user),
         options.limit,
         options.paginate,
+        options.category,
         query
     ])
     .to_string();
@@ -215,14 +257,13 @@ async fn collect(
     let mut seen = HashSet::new();
     let mut page_number = 1usize;
     loop {
-        let page =
-            match request_page(client, endpoint, credentials, &result.query, page_number, &options.deadline).await {
-                Ok(page) => page,
-                Err(error) => {
-                    failure(result, error);
-                    return;
-                }
-            };
+        let page = match request_page(client, endpoint, credentials, &result.query, page_number, options).await {
+            Ok(page) => page,
+            Err(error) => {
+                failure(result, error);
+                return;
+            }
+        };
         let before = result.results.len();
         let nonempty = !page.results.is_empty();
         let mut invalid = 0;
@@ -251,6 +292,7 @@ async fn collect(
             if !seen.insert(url.to_string()) {
                 continue;
             }
+            let (published, paper) = (entry.published(), entry.paper());
             let snippet = entry.content.map(|content| plain_text(&content)).filter(|text| !text.is_empty());
             result.results.push(SearchResult {
                 rank: result.results.len() + 1,
@@ -258,6 +300,8 @@ async fn collect(
                 url: url.to_string(),
                 display_url: url.host_str().map(str::to_string),
                 snippet,
+                published,
+                paper,
                 fetched: None,
             });
         }
@@ -297,8 +341,9 @@ async fn request_page(
     credentials: Option<&Credentials>,
     query: &str,
     page: usize,
-    deadline: &Deadline,
+    options: &SearchSearxngOptions,
 ) -> Result<Page, ToolError> {
+    let deadline = &options.deadline;
     if deadline.expired() {
         return Err(timeout_error());
     }
@@ -307,6 +352,10 @@ async fn request_page(
         .append_pair("q", query)
         .append_pair("format", "json")
         .append_pair("pageno", &page.to_string());
+    // Unnamed for the general one, so the instance's own default holds.
+    if options.category != SearchCategory::General {
+        url.query_pairs_mut().append_pair("categories", options.category.as_str());
+    }
     let req = client.get(url);
     let req = match credentials {
         Some(c) => req.basic_auth(&c.user, Some(&c.pass)),

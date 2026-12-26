@@ -8,7 +8,7 @@ mkdir -p "$work/fake-bin" "$work/archive" "$work/home"
 
 cat > "$work/fake-bin/obscura" <<'EOF'
 #!/usr/bin/env bash
-printf 'obscura 0.2.6\n'
+printf 'obscura 0.2.9\n'
 EOF
 cat > "$work/archive/search-headless" <<'EOF'
 #!/usr/bin/env bash
