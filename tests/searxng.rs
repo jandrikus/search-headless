@@ -104,6 +104,47 @@ async fn paginates_only_when_requested_and_deduplicates_results() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_category_is_asked_for_and_cached_apart_and_papers_keep_their_details() {
+    let requests = Arc::new(Mutex::new(vec![]));
+    let seen = requests.clone();
+    let server = testing::serve(move |request| {
+        seen.lock().unwrap().push(request.uri().to_string());
+        let mut paper = entry("https://example.org/paper");
+        paper.as_object_mut().unwrap().extend(
+            json!({
+                "publishedDate":"2026-11-26T00:00:00", "authors":["Li H","Fu Y"], "journal":"A <i>Journal</i>",
+                "doi":"10.1/x", "pdf_url":"javascript:alert(1)"
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
+        );
+        let mut odd = entry("https://example.org/odd");
+        odd.as_object_mut()
+            .unwrap()
+            .extend(json!({"publishedDate":null,"authors":"One","journal":7}).as_object().unwrap().clone());
+        testing::with_type(json!({"results":[paper, odd]}).to_string(), "application/json")
+    })
+    .await;
+    let sandbox = Sandbox::new();
+    sandbox.run(&server.base_url);
+    let run = |args: &[&str]| sandbox.command_with(&server.base_url, "test query", args).output().unwrap();
+    let json = output_json(run(&["--category", "research"]));
+    assert_eq!(json["status"], "ok");
+    assert_eq!(json["cached"], Value::Null);
+    assert_eq!(json["results"][0]["published"], "2026-11-26");
+    assert_eq!(json["results"][0]["paper"], json!({"authors":["Li H","Fu Y"],"journal":"A Journal","doi":"10.1/x"}));
+    assert_eq!(json["results"][1].get("paper"), None);
+    assert_eq!(json["results"][1].get("published"), None);
+    let markdown = String::from_utf8(run(&["--category", "research", "--format", "markdown"]).stdout).unwrap();
+    assert!(markdown.contains("   - Published: 2026-11-26\n   - Authors: Li H, Fu Y\n   - Journal: A Journal"));
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(!requests[0].contains("categories="));
+    assert!(requests[1].contains("categories=research"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn reports_upstream_failures_without_discarding_usable_results() {
     let server = testing::serve(|_| {
         testing::with_type(

@@ -10,7 +10,7 @@ use search_headless::output::json::render_json;
 use search_headless::output::markdown::{render_fetch_batch_markdown, render_fetched_markdown, render_search_markdown};
 use search_headless::search::brave::{SearchBraveOptions, search_brave};
 use search_headless::search::searxng::{SearchSearxngOptions, search_searxng};
-use search_headless::types::Deadline;
+use search_headless::types::{Deadline, SearchCategory};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
@@ -54,6 +54,10 @@ struct SearchArgs {
     /// SearXNG base URL. Defaults to SEARXNG_URL; credentials come only from SEARXNG_USER and SEARXNG_PASS.
     #[arg(long)]
     searxng_url: Option<String>,
+
+    /// Which engines to ask. Only SearXNG has categories; the instance must define `code` and `research`.
+    #[arg(long, value_enum, default_value_t = SearchCategory::General)]
+    category: SearchCategory,
 
     /// Maximum results to return. Reads only the first page unless --paginate is set.
     #[arg(long, default_value_t = config::SEARCH_LIMIT, value_parser = positive_usize)]
@@ -154,6 +158,10 @@ async fn main() {
 }
 
 async fn run_search(args: SearchArgs) -> i32 {
+    if matches!(args.engine, SearchBackend::Brave) && args.category != SearchCategory::General {
+        eprintln!("--category needs --engine searxng");
+        return 2;
+    }
     let options = SearchBraveOptions {
         limit: args.limit,
         paginate: args.paginate,
@@ -172,6 +180,7 @@ async fn run_search(args: SearchArgs) -> i32 {
                 &args.query,
                 &SearchSearxngOptions {
                     instance_url: args.searxng_url,
+                    category: args.category,
                     limit: options.limit,
                     paginate: options.paginate,
                     fetch: options.fetch,

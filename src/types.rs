@@ -133,6 +133,43 @@ impl FetchedContent {
     }
 }
 
+/// Which engines a SearXNG search asks. A category is a SearXNG category of the same name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchCategory {
+    /// What the instance searches by default.
+    #[default]
+    General,
+    /// The web, with code hosts, questions and answers, and reference documentation.
+    Code,
+    /// Scientific papers.
+    Research,
+}
+
+impl SearchCategory {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SearchCategory::General => "general",
+            SearchCategory::Code => "code",
+            SearchCategory::Research => "research",
+        }
+    }
+}
+
+/// What a scientific paper's result says about it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Paper {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authors: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub journal: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doi: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdf_url: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
@@ -143,6 +180,11 @@ pub struct SearchResult {
     pub display_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snippet: Option<String>,
+    /// `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paper: Option<Paper>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fetched: Option<FetchedContent>,
 }

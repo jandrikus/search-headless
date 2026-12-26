@@ -46,6 +46,8 @@ pub fn parse_brave_results(html: &str, limit: usize, start_rank: usize) -> Vec<S
             url: href,
             display_url: non_empty(snippet.select("cite.snippet-url").text().trim()),
             snippet: non_empty(snippet.select(".generic-snippet .content").text().trim()),
+            published: None,
+            paper: None,
             fetched: None,
         });
     }

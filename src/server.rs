@@ -44,6 +44,8 @@ struct Query {
     limit: Option<usize>,
     #[serde(default)]
     paginate: bool,
+    #[serde(default)]
+    category: SearchCategory,
 }
 async fn search(
     State(s): State<Service>,
@@ -53,12 +55,20 @@ async fn search(
     if !(1..=20).contains(&limit) || q.query.trim().is_empty() {
         return Err(StatusCode::BAD_REQUEST);
     }
+    if matches!(s.engine, SearchBackend::Brave) && q.category != SearchCategory::General {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let deadline = Deadline::new(config::TIMEOUT_MS);
     Ok(Json(match s.engine {
         SearchBackend::Searxng => {
             search_searxng(
                 &q.query,
-                &SearchSearxngOptions { limit, paginate: q.paginate, ..SearchSearxngOptions::new(deadline) },
+                &SearchSearxngOptions {
+                    limit,
+                    paginate: q.paginate,
+                    category: q.category,
+                    ..SearchSearxngOptions::new(deadline)
+                },
             )
             .await
         }

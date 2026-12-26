@@ -1,4 +1,4 @@
-use crate::types::{FetchResponse, FetchedContent, SearchResponse, ToolError};
+use crate::types::{FetchResponse, FetchedContent, Paper, SearchResponse, ToolError};
 
 pub fn render_search_markdown(response: &SearchResponse) -> String {
     let mut lines = vec![format!("# Search results for `{}`", response.query), String::new()];
@@ -29,6 +29,12 @@ pub fn render_search_markdown(response: &SearchResponse) -> String {
         if let Some(snippet) = &result.snippet {
             lines.push(format!("   - Snippet: {snippet}"));
         }
+        if let Some(published) = &result.published {
+            lines.push(format!("   - Published: {published}"));
+        }
+        if let Some(paper) = &result.paper {
+            lines.extend(paper_lines(paper));
+        }
         lines.push(String::new());
         if let Some(fetched) = &result.fetched {
             lines.extend(fetched_section(fetched, "###"));
@@ -37,6 +43,14 @@ pub fn render_search_markdown(response: &SearchResponse) -> String {
 
     lines.extend(error_section(&response.errors));
     finish(lines)
+}
+
+fn paper_lines(paper: &Paper) -> Vec<String> {
+    let authors = (!paper.authors.is_empty()).then(|| paper.authors.join(", "));
+    [("Authors", &authors), ("Journal", &paper.journal), ("DOI", &paper.doi), ("PDF", &paper.pdf_url)]
+        .into_iter()
+        .filter_map(|(label, value)| value.as_ref().map(|value| format!("   - {label}: {value}")))
+        .collect()
 }
 
 pub fn render_fetched_markdown(content: &FetchedContent) -> String {
@@ -176,6 +190,8 @@ mod tests {
                 url: "https://example.com".to_string(),
                 display_url: Some("example.com".to_string()),
                 snippet: Some("Demo".to_string()),
+                published: None,
+                paper: None,
                 fetched: None,
             }],
             cached: None,
