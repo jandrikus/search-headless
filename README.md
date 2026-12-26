@@ -19,6 +19,7 @@ Default output is JSON on stdout. Diagnostics and human-readable progress go to 
 ## Shared service
 
 Set `SEARCH_HEADLESS_API_TOKEN` to a random secret of at least 32 visible ASCII characters and run `search-headless serve`.
+For a key per person, set `SEARCH_HEADLESS_API_TOKEN_<NAME>` too, as many as you need. Each opens the same API; to revoke one, remove its variable and restart the server.
 The server listens on `127.0.0.1:8081` and uses SearXNG by default. Configure SearXNG on the server as described below, or select Brave with `serve --engine brave`.
 When SearXNG runs on the same host, set `SEARXNG_LOOPBACK_PORT` to its local listener port instead of setting `SEARXNG_URL` and Basic credentials. The backend then connects directly to `127.0.0.1` without authentication or an HTTP proxy. This does not allow private URLs in fetch requests.
 For remote clients, put the listener behind a private HTTPS reverse proxy. The listener itself uses plain HTTP.
@@ -149,7 +150,7 @@ With the installer, which also installs Obscura:
 ```bash
 export SEARCH_HEADLESS_RELEASES_TOKEN=...  # read token for git.qmerlin.com
 curl -fLO -H "Authorization: token $SEARCH_HEADLESS_RELEASES_TOKEN" \
-  https://git.qmerlin.com/alex/search-headless/releases/download/v0.3.0/install.sh
+  https://git.qmerlin.com/alex/search-headless/releases/download/v0.4.0/install.sh
 less install.sh  # review the installer before running it
 bash install.sh --binary
 ```
