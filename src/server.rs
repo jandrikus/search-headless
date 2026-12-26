@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{ffi::OsString, net::SocketAddr, sync::Arc};
 
 use super::*;
 use axum::{
@@ -22,13 +22,15 @@ pub(super) struct ServeArgs {
 
 #[derive(Clone)]
 struct Service {
-    auth: String,
+    /// The `Authorization` value of each person's key.
+    auth: Arc<[String]>,
     slots: Arc<Semaphore>,
     engine: SearchBackend,
 }
 
 async fn guard(State(s): State<Service>, req: Request, next: Next) -> Result<Response, StatusCode> {
-    if req.headers().get(header::AUTHORIZATION).map(|v| v.as_bytes()) != Some(s.auth.as_bytes()) {
+    let given = req.headers().get(header::AUTHORIZATION).map(|v| v.as_bytes());
+    if !s.auth.iter().any(|known| given == Some(known.as_bytes())) {
         return Err(StatusCode::UNAUTHORIZED);
     }
     let _permit = s.slots.try_acquire().map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
@@ -106,13 +108,32 @@ async fn fetch(Json(p): Json<Page>) -> Result<Json<search_headless::types::Fetch
     ))
 }
 
+const KEY: &str = "SEARCH_HEADLESS_API_TOKEN";
+
+/// `SEARCH_HEADLESS_API_TOKEN` and any `SEARCH_HEADLESS_API_TOKEN_<NAME>`, so one key can go without the others.
+fn keys(env: impl Iterator<Item = (OsString, OsString)>) -> anyhow::Result<Arc<[String]>> {
+    let mut auth = vec![];
+    for (name, value) in env {
+        let Some(name) = name
+            .to_str()
+            .filter(|name| name.strip_prefix(KEY).is_some_and(|rest| rest.is_empty() || rest.starts_with('_')))
+        else {
+            continue;
+        };
+        let key = value.to_str().unwrap_or_default();
+        anyhow::ensure!(
+            key.len() >= 32 && key.bytes().all(|b| b.is_ascii_graphic()),
+            "{name} must contain at least 32 visible ASCII characters"
+        );
+        auth.push(format!("Bearer {key}"));
+    }
+    anyhow::ensure!(!auth.is_empty(), "Set {KEY} to a random key of at least 32 visible ASCII characters");
+    Ok(auth.into())
+}
+
 pub(super) async fn run(args: ServeArgs) -> anyhow::Result<()> {
-    let token = std::env::var("SEARCH_HEADLESS_API_TOKEN").unwrap_or_default();
-    anyhow::ensure!(
-        token.len() >= 32 && token.bytes().all(|b| b.is_ascii_graphic()),
-        "SEARCH_HEADLESS_API_TOKEN must contain at least 32 visible ASCII characters"
-    );
-    let s = Service { auth: format!("Bearer {token}"), slots: Arc::new(Semaphore::new(4)), engine: args.engine };
+    let auth = keys(std::env::vars_os())?;
+    let s = Service { auth, slots: Arc::new(Semaphore::new(4)), engine: args.engine };
     let app = Router::new()
         .route("/v1/search", post(search))
         .route("/v1/fetch", post(fetch))
